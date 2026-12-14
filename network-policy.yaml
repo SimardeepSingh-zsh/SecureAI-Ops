@@ -1,0 +1,19 @@
+# Replaces deployment.yaml, which mixed a stray env snippet with this policy
+# (not a valid manifest) and used "ingress: - from: []", which allows ALL
+# ingress on every port. The LUIS_KEY env var now lives in chatbot-deployment.yaml.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: chatbot-network-policy
+spec:
+  podSelector:
+    matchLabels:
+      app: chatbot
+  policyTypes:
+    - Ingress
+  ingress:
+    # Only the HTTP port served by the LoadBalancer is reachable; everything
+    # else is denied. Add a "from:" block to narrow the allowed sources.
+    - ports:
+        - protocol: TCP
+          port: 8000
