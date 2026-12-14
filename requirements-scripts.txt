@@ -1,0 +1,6 @@
+# Azure security scripts run by the Jenkinsfile
+azure-identity
+azure-mgmt-security
+azure-storage-blob
+presidio-analyzer
+presidio-anonymizer

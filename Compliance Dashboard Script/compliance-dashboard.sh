@@ -1,5 +1,6 @@
 #!/bin/bash
 # Generates compliance status report
+set -euo pipefail
 
 az policy state summarize \
   --filter "complianceState eq 'NonCompliant'" \
