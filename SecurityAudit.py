@@ -1,12 +1,14 @@
+import os
+
 from azure.identity import DefaultAzureCredential 
 from azure.mgmt.security import SecurityCenter
 
 credential = DefaultAzureCredential()
-client = SecurityCenter(credential, "<subscription_id>")
+client = SecurityCenter(credential, os.environ["AZURE_SUBSCRIPTION_ID"])
 
 def check_ai_security():
     # Check compliance for AI services 
-    compliance = client.compliance_results.list("<scope>")
+    compliance = client.compliance_results.list(f"/subscriptions/{os.environ['AZURE_SUBSCRIPTION_ID']}")
     print(f"Compliance Score: {compliance.score}%")
 
     # List security recommendations 
