@@ -1,95 +1,105 @@
 pipeline {
     agent any
 
+    // Actions that change production (rotating keys, locking down the
+    // network, deploying) only run when someone ticks the box for that build.
+    // The old pipeline rotated keys and emailed a GDPR breach notification to
+    // a regulator on every build, and referenced scripts that do not exist.
+    parameters {
+        booleanParam(name: 'ROTATE_KEYS', defaultValue: false, description: 'Regenerate the inactive Azure AI key (rotate-keys.sh key2)')
+        booleanParam(name: 'WINDOWS_CHECKS', defaultValue: false, description: 'Run the PowerShell checks on a Windows agent')
+        booleanParam(name: 'NETWORK_LOCKDOWN', defaultValue: false, description: 'Apply network-lockdown.ps1 (Windows agent)')
+        booleanParam(name: 'DEPLOY', defaultValue: false, description: 'Apply the Kubernetes manifests (main branch only)')
+    }
+
+    environment {
+        PIP_DISABLE_PIP_VERSION_CHECK = '1'
+    }
+
     stages {
-        stage('Clone Repository') {
+        stage('Checkout') {
             steps {
-                git 'https://github.com/SimardeepSingh-zsh/SecureAI-Ops.git'
+                checkout scm
             }
         }
 
         stage('Install Dependencies') {
             steps {
-                sh 'pip install -r requirements.txt'
+                sh 'python3 -m venv .venv && .venv/bin/pip install -r requirements-scripts.txt'
             }
         }
 
-        stage('Run Security Scripts') {
+        stage('Read-only Security Checks') {
             parallel {
-                stage('AI Key Rotation') {
-                    steps {
-                        sh 'python AIKeyRotation.py'
-                    }
-                }
-                stage('Access Monitor') {
-                    steps {
-                        sh 'python AccessMonitor.py'
-                    }
-                }
                 stage('Compliance Check') {
                     steps {
-                        sh 'python ComplianceCheck.py'
-                    }
-                }
-                stage('Data Encryption') {
-                    steps {
-                        sh 'python DataEncryption.py'
-                    }
-                }
-                stage('GDPR Breach Notifier') {
-                    steps {
-                        sh 'python GDPRBreachNotifier.py'
-                    }
-                }
-                stage('HIPAA Compliance Check') {
-                    steps {
-                        sh 'python HIPAAComplianceCheck.py'
+                        sh '.venv/bin/python "Compliance Check Script/check-compliance.py"'
                     }
                 }
                 stage('Security Audit') {
                     steps {
-                        sh 'python SecurityAudit.py'
+                        sh '.venv/bin/python SecurityAudit.py'
+                    }
+                }
+                stage('Access Monitor') {
+                    steps {
+                        sh 'bash "Access Monitor Script/check-access.sh"'
+                    }
+                }
+                stage('Compliance Dashboard') {
+                    steps {
+                        sh 'bash "Compliance Dashboard Script/compliance-dashboard.sh"'
                     }
                 }
             }
         }
 
-        stage('Run PowerShell Scripts') {
-            steps {
-                script {
-                    if (isUnix()) {
-                        error 'PowerShell scripts can only run on Windows agents'
-                    } else {
-                        powershell 'SecurityBaseline.ps1'
-                        powershell 'NetworkLockdown.ps1'
-                    }
-                }
-            }
-        }
-
-        stage('Run Bash Scripts') {
+        stage('Container Scan') {
             steps {
                 sh 'bash ContainerScan.sh'
             }
         }
 
-        stage('Deploy to Kubernetes') {
+        stage('Windows Checks') {
+            when { expression { params.WINDOWS_CHECKS } }
+            agent { label 'windows' }
             steps {
-                script {
-                    if (fileExists('chatbot-deployment.yaml')) {
-                        sh 'kubectl apply -f chatbot-deployment.yaml'
-                    }
-                    if (fileExists('deployment.yaml')) {
-                        sh 'kubectl apply -f deployment.yaml'
-                    }
+                powershell '& "./HIPAA Compliance Check Script/check-hipaa.ps1"'
+            }
+        }
+
+        stage('Rotate AI Keys') {
+            when { expression { params.ROTATE_KEYS } }
+            steps {
+                sh 'bash "AI Key Rotation Script/rotate-keys.sh" key2'
+            }
+        }
+
+        stage('Network Lockdown') {
+            when { expression { params.NETWORK_LOCKDOWN } }
+            agent { label 'windows' }
+            steps {
+                powershell '& "./Network Lockdown Script/network-lockdown.ps1"'
+            }
+        }
+
+        stage('Deploy to Kubernetes') {
+            when {
+                allOf {
+                    branch 'main'
+                    expression { params.DEPLOY }
                 }
+            }
+            steps {
+                sh 'kubectl apply -f chatbot-deployment.yaml'
+                sh 'kubectl apply -f network-policy.yaml'
             }
         }
     }
 
     post {
         always {
-            archiveArtifacts artifacts: '**/*.log', allowEmptyArchive: true
+            archiveArtifacts artifacts: 'compliance-report.md', allowEmptyArchive: true
         }
         success {
             mail to: 'youremail@example.com',

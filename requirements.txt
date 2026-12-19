@@ -1,0 +1,6 @@
+# Chatbot API (main.py / Dockerfile)
+fastapi==0.168.0
+uvicorn==0.56.0
+transformers==5.27.1
+# CPU build of torch is installed by the Dockerfile from the PyTorch index.
+torch==2.15.0

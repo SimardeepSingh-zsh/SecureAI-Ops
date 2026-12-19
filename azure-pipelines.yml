@@ -1,5 +1,5 @@
 trigger:
--main
+- main
 
 variables:
   acrNAME: 'myregistry'
@@ -16,13 +16,14 @@ steps:
       $(Build.BuildId)
       latest
 
--task: KubernetesManifest@0
+- task: KubernetesManifest@0
   inputs:
     action: deploy
     kubernetesServiceConnection: 'my-aks-connection'
     namespace: 'default'
     manifests:  |
       $(System.DefaultWorkingDirectory)/chatbot-deployment.yaml
+      $(System.DefaultWorkingDirectory)/network-policy.yaml
     imagePullSecrets:  |
       acr-auth
       
